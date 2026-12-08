@@ -1,6 +1,11 @@
 # Gradle generated files
 .gradle/
 build/
+out/
+sources.txt
+
+# Generated game results
+results/*.csv
 
 # Java compiled files
 *.class
