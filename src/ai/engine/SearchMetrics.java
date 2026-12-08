@@ -8,8 +8,10 @@ final class SearchMetrics {
     void visitNode() { nodesVisited++; }
 
     void cutoff(long prunedSiblings) {
-        cutoffs++;
-        prunedSiblingBranches += Math.max(0, prunedSiblings);
+        if (prunedSiblings > 0) {
+            cutoffs++;
+            prunedSiblingBranches += prunedSiblings;
+        }
     }
 
     long nodesVisited() { return nodesVisited; }

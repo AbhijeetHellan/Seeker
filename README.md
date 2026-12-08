@@ -117,7 +117,6 @@ Seeker/
 ├── config/
 │   └── checkstyle/
 │       └── checkstyle.xml
-├── docs/
 ├── src/
 │   └── ai/
 │       ├── App.java
