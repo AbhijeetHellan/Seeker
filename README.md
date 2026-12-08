@@ -19,13 +19,13 @@ This project is being developed as a three-person AI course project. The goal is
 - CSV export/logging for algorithm comparison and later analysis
 - Gradle, Checkstyle, and GitHub Actions for code-quality checks
 
-**Note:** Ambush, Hide, and the Euclidean heuristic are **not** part of Seeker. Rocks still obstruct movement, but there is no Hide action.
 
-**Boss behavior:** The AI uses a 60% aggressive / 40% tactical evaluation blend. It pursues the player with A* outside melee range. When adjacent, it can attack, defend, hold, or retreat if its health is at or below 45% or the human has a charged Power Strike. A retreat has a three-AI-turn cooldown (six game turns), and the boss resumes pursuit afterward. The percentages are evaluation weights, not a random move ratio.
 
-**Arena generation:** Rocks are placed apart rather than in touching clusters. The generator targets 20% obstacles, verifies every open tile is reachable, and keeps at least two exits per open tile. If necessary, it accepts a lower obstacle count for safety.
+**Boss behavior:** The AI uses a 60% aggressive and 40% tactical evaluation. It chases the player using A* and can attack, defend, or retreat when needed. Retreat has a cooldown of three AI turns.
 
-**Search performance:** Each algorithm uses its own temporary A* path cache during a decision. Identical routes are not recalculated in every branch. The immutable board reuses neighbor lists, and simulated actions skip redundant legality checks and gameplay log strings. Both algorithms still explore their normal search trees at the selected depth.
+**Arena generation:** Obstacles are randomly generated with proper spacing to prevent clutter. The generator targets 20% obstacle coverage while ensuring all open tiles are reachable and have at least two exits.
+
+**Search performance:** Both algorithms reuse previously calculated A* paths and avoid unnecessary calculations to improve performance without changing their search logic.
 
 ## Difficulty and damage
 
@@ -42,7 +42,6 @@ Choose a difficulty before your first move. The dropdown locks after the match b
 - **Reset Match** keeps the current arena and unlocks the difficulty selector for a new match.
 - **New Random Arena** generates a new map and unlocks the difficulty selector.
 - The search depth appears in the UI as **AI Depth: 4**, **AI Depth: 5**, or **AI Depth: 6**.
-- Higher depths require much more search work. **Hard (depth 6)** can make AI turns noticeably slower, especially because both algorithms are evaluated for comparison.
 
 ## How to play
 
