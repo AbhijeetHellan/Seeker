@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 
-/** A* pathfinding for a four-direction grid using Manhattan distance. */
+// A* pathfinding for a four-direction grid using Manhattan distance.
 public final class AStar {
     private AStar() {
     }
@@ -48,6 +48,7 @@ public final class AStar {
             return PathResult.notFound(0, System.nanoTime() - startTime);
         }
 
+        // The queue selects the smallest g + h cost.
         PriorityQueue<Node> open = new PriorityQueue<>();
         Map<Position, Double> bestKnownCost = new HashMap<>();
         Map<Position, Position> parent = new HashMap<>();
@@ -80,6 +81,7 @@ public final class AStar {
                     continue;
                 }
 
+                // Every legal grid move costs one.
                 double newCost = current.g() + 1.0;
                 double oldCost = bestKnownCost.getOrDefault(next, Double.POSITIVE_INFINITY);
                 if (newCost >= oldCost) {

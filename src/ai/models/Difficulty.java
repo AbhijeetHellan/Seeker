@@ -1,6 +1,6 @@
 package ai.models;
 
-/** Game difficulty: how far the AI looks ahead and how much damage it can deal. */
+// Game difficulty: how far the AI looks ahead and how much damage it can deal.
 public enum Difficulty {
     EASY("Easy", 4, 4, 9),
     MEDIUM("Medium", 5, 6, 12),

@@ -21,7 +21,11 @@ This project is being developed as a three-person AI course project. The goal is
 
 **Note:** Ambush, Hide, and the Euclidean heuristic are **not** part of Seeker. Rocks still obstruct movement, but there is no Hide action.
 
-**Boss behavior:** The AI advances toward the human with A* whenever it is out of attack range. When adjacent, it evaluates attacking, defending, or holding using the same Minimax/Alpha-Beta search. Unlike earlier versions, it never selects Retreat, including at low health. Human players can still Retreat and use rocks to break up the chase.
+**Boss behavior:** The AI uses a 60% aggressive / 40% tactical evaluation blend. It pursues the player with A* outside melee range. When adjacent, it can attack, defend, hold, or retreat if its health is at or below 45% or the human has a charged Power Strike. A retreat has a three-AI-turn cooldown (six game turns), and the boss resumes pursuit afterward. The percentages are evaluation weights, not a random move ratio.
+
+**Arena generation:** Rocks are placed apart rather than in touching clusters. The generator targets 20% obstacles, verifies every open tile is reachable, and keeps at least two exits per open tile. If necessary, it accepts a lower obstacle count for safety.
+
+**Search performance:** Each algorithm uses its own temporary A* path cache during a decision. Identical routes are not recalculated in every branch. The immutable board reuses neighbor lists, and simulated actions skip redundant legality checks and gameplay log strings. Both algorithms still explore their normal search trees at the selected depth.
 
 ## Difficulty and damage
 
@@ -34,7 +38,7 @@ Choose a difficulty before your first move. The dropdown locks after the match b
 | Hard | **6** | **8–16** damage | **5–15** damage |
 
 - **Medium** is the default difficulty.
-- The selected difficulty changes **AI damage and search depth**, not human damage.
+- The selected difficulty changes **AI damage and search depth**, not human damage. The selector stays dark when locked.
 - **Reset Match** keeps the current arena and unlocks the difficulty selector for a new match.
 - **New Random Arena** generates a new map and unlocks the difficulty selector.
 - The search depth appears in the UI as **AI Depth: 4**, **AI Depth: 5**, or **AI Depth: 6**.
@@ -127,8 +131,6 @@ Seeker/
 ├── build.gradle
 ├── settings.gradle
 ├── .gitignore
-├── run.bat
-├── run_tests.bat
 └── README.md
 ```
 
@@ -137,68 +139,5 @@ The source code uses `src/ai/` rather than the default `src/main/java/`; this is
 ## Requirements
 
 - **JDK 21** (the full JDK, including `javac`)
-- **Gradle** for Gradle commands, or the included Windows scripts for direct compilation
+- **Gradle** for build, run and test commands
 - **Eclipse IDE** or another Java IDE (optional)
-
-No JavaFX installation is needed because the user interface uses **Java Swing**.
-
-## Run the game
-
-### Eclipse
-
-1. Import this folder using **File → Import → Gradle → Existing Gradle Project**.
-2. Check that the project uses **JDK 21**.
-3. Open `src/ai/App.java`.
-4. Right-click the file and choose **Run As → Java Application**.
-
-### Windows Command Prompt
-
-From the project root, run:
-
-```bat
-run.bat
-```
-
-Or, if Gradle is installed:
-
-```bat
-gradle run
-```
-
-## Run the tests and code checks
-
-On Windows:
-
-```bat
-run_tests.bat
-```
-
-With Gradle:
-
-```bat
-gradle clean check selfTest
-```
-
-GitHub Actions runs the **Build and Checkstyle** verification job for pushes and pull requests targeting `main`. The project includes a `.github/CODEOWNERS` file for reviews; branch protection and approval requirements must be enabled in the GitHub repository's settings.
-
-## Team workflow
-
-The GitHub repository may retain the name **AI-Fight-Me**, while the game and Gradle project are named **Seeker**.
-
-1. Create a feature branch from the latest `main`.
-2. Make and test your changes locally.
-3. Push your branch and open a pull request into `main`.
-4. Make sure Gradle/Checkstyle checks pass.
-5. Request the project owner's review before merging, according to the repository ruleset.
-
-Do not commit generated `.gradle/`, `build/`, `bin/`, or IDE metadata files.
-
-## Graduate-level evaluation
-
-The final analysis will compare Minimax and Alpha-Beta at identical depths and game states, measure search-node savings and execution times, test different arenas and difficulties, and discuss limitations such as search complexity and heuristic evaluation quality.
-
-## Keyboard focus and Hold
-
-- **Space** performs **Hold**, not Reset Match. Game buttons do not capture keyboard focus, so Space still works after clicking them.
-- Reset Match and New Random Arena remain on-screen controls.
-- **Hide has been removed** for both the human and the AI. Rocks still block movement, and Defend reduces incoming normal-attack damage.

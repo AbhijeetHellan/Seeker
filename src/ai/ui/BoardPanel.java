@@ -10,7 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Graphical arena view with custom-drawn human, robot, obstacles, and A* path. */
+// Graphical arena view with custom-drawn human, robot, obstacles, and A* path.
 public final class BoardPanel extends JPanel {
     private GameState state;
     private List<Position> path = List.of();

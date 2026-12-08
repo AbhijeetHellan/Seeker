@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Draws both algorithms on the same chart using the nodes they visited per AI turn. */
+// Draws both algorithms on the same chart using the nodes they visited per AI turn.
 public final class EfficiencyChartPanel extends JPanel {
     private static final Color MINIMAX_COLOR = new Color(248, 168, 95);
     private static final Color ALPHA_BETA_COLOR = new Color(91, 211, 145);

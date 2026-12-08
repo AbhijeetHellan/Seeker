@@ -1,6 +1,6 @@
 package ai.models;
 
-/** Immutable snapshot used by the UI and the search algorithms. */
+// Immutable snapshot used by the UI and the search algorithms.
 public record GameState(
         Board board,
         UnitState human,
@@ -9,7 +9,8 @@ public record GameState(
         int turnNumber,
         long arenaSeed,
         int humanAttackCharge,
-        Difficulty difficulty
+        Difficulty difficulty,
+        int lastAiRetreatTurn
 ) {
     public static final int MAX_TURNS = 200;
     public static final int POWER_STRIKE_REQUIRED_ATTACKS = 5;
@@ -24,7 +25,13 @@ public record GameState(
         humanAttackCharge = Math.max(0, Math.min(humanAttackCharge, POWER_STRIKE_REQUIRED_ATTACKS));
     }
 
-    /** Existing callers can omit difficulty and get Medium. */
+    // New matches have no previous retreat.
+    public GameState(Board board, UnitState human, UnitState ai, Side turn,
+                     int turnNumber, long arenaSeed, int humanAttackCharge, Difficulty difficulty) {
+        this(board, human, ai, turn, turnNumber, arenaSeed, humanAttackCharge, difficulty, -10);
+    }
+
+    // Default to Medium when no difficulty is supplied.
     public GameState(Board board, UnitState human, UnitState ai, Side turn,
                      int turnNumber, long arenaSeed, int humanAttackCharge) {
         this(board, human, ai, turn, turnNumber, arenaSeed, humanAttackCharge, Difficulty.MEDIUM);
@@ -79,6 +86,6 @@ public record GameState(
     }
 
     public GameState withTurn(Side nextTurn) {
-        return new GameState(board, human, ai, nextTurn, turnNumber, arenaSeed, humanAttackCharge, difficulty);
+        return new GameState(board, human, ai, nextTurn, turnNumber, arenaSeed, humanAttackCharge, difficulty, lastAiRetreatTurn);
     }
 }

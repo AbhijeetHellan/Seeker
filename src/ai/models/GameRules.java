@@ -2,13 +2,13 @@ package ai.models;
 
 import ai.engine.AStar;
 import ai.engine.PathResult;
+import ai.engine.SearchPaths;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** Central rules used by the UI, Minimax, and Alpha-Beta. */
+// Central rules used by the UI, Minimax, and Alpha-Beta.
 public final class GameRules {
     public static final int HUMAN_MIN_DAMAGE = 5;
     public static final int HUMAN_MAX_DAMAGE = 15;
@@ -19,12 +19,7 @@ public final class GameRules {
     private GameRules() {
     }
 
-    /**
-     * A boss that hunts the human: the AI moves toward the player until it is
-     * close enough to attack. It never retreats or waits at a distance.
-     * The human keeps the full set of defensive and movement actions.
-     * Both Minimax and Alpha-Beta use this exact same action list.
-     */
+    // Both algorithms use the same action list.
     public static List<GameAction> legalActions(GameState state) {
         if (state.isTerminal()) {
             return List.of();
@@ -33,16 +28,17 @@ public final class GameRules {
         UnitState actor = state.unit(state.turn());
         UnitState opponent = state.unit(state.turn().opposite());
         int distance = actor.position().manhattanDistance(opponent.position());
-        List<GameAction> actions = new ArrayList<>();
+        List<GameAction> actions = new ArrayList<>(5);
 
         if (actor.side() == Side.AI) {
+            // Pursue outside melee range; retreat only when threatened up close.
             if (distance > 1) {
-                // Chasing is mandatory while the boss is out of attack range.
-                // A* will navigate around rocks, even if a detour is needed.
                 actions.add(GameAction.approach());
             } else {
-                // In melee range the boss chooses between attacking or guarding.
                 actions.add(GameAction.attack());
+                if (canBossRetreat(state)) {
+                    actions.add(GameAction.retreat());
+                }
                 actions.add(GameAction.defend());
                 actions.add(GameAction.hold());
             }
@@ -56,31 +52,41 @@ public final class GameRules {
             }
             actions.add(GameAction.attack());
         }
-        if (actor.healthPercent() <= 35) {
+        boolean wounded = actor.healthPercent() <= 35;
+        if (wounded) {
             actions.add(GameAction.defend());
             actions.add(GameAction.retreat());
         }
         if (distance > 1) {
             actions.add(GameAction.approach());
         }
-        addIfMissing(actions, GameAction.retreat());
-        addIfMissing(actions, GameAction.defend());
+        if (!wounded) {
+            actions.add(GameAction.retreat());
+            actions.add(GameAction.defend());
+        }
         actions.add(GameAction.hold());
         return actions;
     }
 
-    private static void addIfMissing(List<GameAction> actions, GameAction action) {
-        boolean exists = actions.stream().anyMatch(existing -> existing.type() == action.type());
-        if (!exists) {
-            actions.add(action);
-        }
+    private static boolean canBossRetreat(GameState state) {
+        // A retreat is a short reset, not a permanent escape.
+        boolean threatened = state.ai().healthPercent() <= 45 || state.powerStrikeReady();
+        boolean recovered = state.turnNumber() - state.lastAiRetreatTurn() >= 6;
+        return threatened && recovered
+                && !chooseRetreat(state.board(), state.ai().position(), state.human().position())
+                .equals(state.ai().position());
     }
 
     public static boolean isLegal(GameState state, ActionType type) {
-        return legalActions(state).stream().anyMatch(action -> action.type() == type);
+        for (GameAction action : legalActions(state)) {
+            if (action.type() == type) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    /** One-tile W/A/S/D movement for the human player. */
+    // One-tile W/A/S/D movement for the human player.
     public static ActionOutcome moveHuman(GameState state, int dRow, int dCol) {
         if (state.isTerminal()) {
             return new ActionOutcome(state, null, "The match is already finished.");
@@ -115,28 +121,35 @@ public final class GameRules {
                 state.turnNumber() + 1,
                 state.arenaSeed(),
                 state.humanAttackCharge(),
-                state.difficulty()
+                state.difficulty(),
+                state.lastAiRetreatTurn()
         );
 
         String message = "Human Ranger moved to tile " + destination.row() + "," + destination.col() + ".";
         return new ActionOutcome(next, null, message);
     }
 
-    /** Applies a real game action. Normal attack damage is randomized here. */
+    // Applies a real game action. Normal attack damage is randomized here.
     public static ActionOutcome apply(GameState state, GameAction action) {
-        return applyInternal(state, action, false);
+        return applyInternal(state, action, false, null, true);
     }
 
-    /** Deterministic version used only by Minimax and Alpha-Beta while searching. */
+    // Deterministic version used only by Minimax and Alpha-Beta while searching.
     public static ActionOutcome applyForSearch(GameState state, GameAction action) {
-        return applyInternal(state, action, true);
+        return applyInternal(state, action, true, null, true);
     }
 
-    private static ActionOutcome applyInternal(GameState state, GameAction action, boolean searchMode) {
+    // Search actions already came from legalActions, so do not build that list again.
+    public static GameState searchChild(GameState state, GameAction action, SearchPaths paths) {
+        return applyInternal(state, action, true, paths, false).state();
+    }
+
+    private static ActionOutcome applyInternal(GameState state, GameAction action, boolean searchMode,
+                                               SearchPaths paths, boolean validate) {
         if (state.isTerminal()) {
             return new ActionOutcome(state, null, "The match is already finished.");
         }
-        if (!isLegal(state, action.type())) {
+        if (validate && !isLegal(state, action.type())) {
             return new ActionOutcome(state, null, "Illegal action: " + action.label());
         }
 
@@ -145,8 +158,9 @@ public final class GameRules {
         UnitState actor = state.unit(actorSide).withDefending(false);
         UnitState target = state.unit(targetSide);
         PathResult pathResult = null;
-        String description;
+        String description = "";
         int humanCharge = state.humanAttackCharge();
+        int lastRetreat = state.lastAiRetreatTurn();
 
         switch (action.type()) {
             case ATTACK -> {
@@ -158,40 +172,47 @@ public final class GameRules {
                     humanCharge = Math.min(GameState.POWER_STRIKE_REQUIRED_ATTACKS, humanCharge + 1);
                 }
 
-                description = actor.name() + " attacked " + target.name() + " for " + damage + " damage.";
-                if (actorSide == Side.HUMAN && humanCharge >= GameState.POWER_STRIKE_REQUIRED_ATTACKS) {
+                if (!searchMode) description = actor.name() + " attacked " + target.name() + " for " + damage + " damage.";
+                if (!searchMode && actorSide == Side.HUMAN && humanCharge >= GameState.POWER_STRIKE_REQUIRED_ATTACKS) {
                     description += " Power Strike is ready.";
                 }
             }
             case POWER_STRIKE -> {
                 target = target.receiveDamage(POWER_STRIKE_DAMAGE);
                 humanCharge = 0;
-                description = actor.name() + " used Power Strike for a guaranteed "
+                if (!searchMode) description = actor.name() + " used Power Strike for a guaranteed "
                         + POWER_STRIKE_DAMAGE + " damage.";
             }
             case APPROACH -> {
-                pathResult = AStar.findPath(state.board(), actor.position(), target.position());
+                pathResult = paths == null
+                        ? AStar.findPath(state.board(), actor.position(), target.position())
+                        : paths.find(actor.position(), target.position());
                 if (pathResult.found() && pathResult.path().size() >= 3) {
                     actor = actor.moveTo(pathResult.path().get(1));
-                    description = actor.name() + " advanced one tile using A* with Manhattan distance.";
+                    if (!searchMode) description = actor.name() + " advanced one tile using A* with Manhattan distance.";
                 } else {
-                    description = actor.name() + " could not advance and held position.";
+                    if (!searchMode) description = actor.name() + " could not advance and held position.";
                 }
             }
             case RETREAT -> {
                 Position retreat = chooseRetreat(state.board(), actor.position(), target.position());
                 if (!retreat.equals(actor.position())) {
                     actor = actor.moveTo(retreat);
-                    description = actor.name() + " retreated to create distance.";
+                    if (actorSide == Side.AI) {
+                        lastRetreat = state.turnNumber();
+                    }
+                    if (!searchMode) description = actor.name() + " retreated to create distance.";
                 } else {
-                    description = actor.name() + " had no safer retreat tile.";
+                    if (!searchMode) description = actor.name() + " had no safer retreat tile.";
                 }
             }
             case DEFEND -> {
                 actor = actor.withDefending(true);
-                description = actor.name() + " raised a defensive guard.";
+                if (!searchMode) description = actor.name() + " raised a defensive guard.";
             }
-            case HOLD -> description = actor.name() + " held position.";
+            case HOLD -> {
+                if (!searchMode) description = actor.name() + " held position.";
+            }
             default -> throw new IllegalStateException("Unexpected action: " + action.type());
         }
 
@@ -206,7 +227,8 @@ public final class GameRules {
                 state.turnNumber() + 1,
                 state.arenaSeed(),
                 humanCharge,
-                state.difficulty()
+                state.difficulty(),
+                lastRetreat
         );
 
         return new ActionOutcome(next, pathResult, description);
@@ -229,27 +251,16 @@ public final class GameRules {
         return rawDamage;
     }
 
-    public static boolean hasAdjacentObstacle(Board board, Position position) {
-        int[][] directions = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-        for (int[] direction : directions) {
-            Position next = new Position(
-                    position.row() + direction[0],
-                    position.col() + direction[1]
-            );
-            if (board.inBounds(next) && board.isBlocked(next)) {
-                return true;
+    private static Position chooseRetreat(Board board, Position actor, Position opponent) {
+        Position best = actor;
+        int bestDistance = actor.manhattanDistance(opponent);
+        for (Position next : board.neighbors(actor)) {
+            int distance = next.manhattanDistance(opponent);
+            if (!next.equals(opponent) && distance > bestDistance) {
+                best = next;
+                bestDistance = distance;
             }
         }
-        return false;
-    }
-
-    private static Position chooseRetreat(Board board, Position actor, Position opponent) {
-        return board.neighbors(actor).stream()
-                .filter(position -> !position.equals(opponent))
-                .max(Comparator
-                        .comparingInt((Position position) -> position.manhattanDistance(opponent))
-                        .thenComparingInt(position -> -position.row())
-                        .thenComparingInt(position -> -position.col()))
-                .orElse(actor);
+        return best;
     }
 }

@@ -5,7 +5,7 @@ import ai.models.Difficulty;
 import ai.models.ActionType;
 import ai.models.GameState;
 
-/** Small API between the Swing interface and the game/search code. */
+// Small API between the Swing interface and the game/search code.
 public interface GameApi {
     GameState state();
 
@@ -13,7 +13,7 @@ public interface GameApi {
 
     void resetArena();
 
-    /** Change difficulty only before the first move of a match. */
+    // Change difficulty only before the first move of a match.
     void setDifficulty(Difficulty difficulty);
 
     boolean isLegal(ActionType actionType);
@@ -22,6 +22,6 @@ public interface GameApi {
 
     ActionOutcome performHumanAction(ActionType actionType);
 
-    /** AI search depth comes from the difficulty chosen before the match. */
+    // AI search depth comes from the difficulty chosen before the match.
     AiTurnResult runAiTurn();
 }

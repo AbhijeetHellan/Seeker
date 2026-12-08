@@ -10,7 +10,7 @@ import ai.models.GameAction;
 import ai.models.GameRules;
 import ai.models.GameState;
 
-/** Default in-memory implementation used by the desktop application. */
+// Default in-memory implementation used by the desktop application.
 public final class DefaultGameApi implements GameApi {
     private GameState state;
 

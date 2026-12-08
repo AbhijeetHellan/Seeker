@@ -6,7 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
-/** Saves live comparison data so it can be used later in the report. */
+// Saves live comparison data so it can be used later in the report.
 public final class CsvRecorder {
     private static final Path OUTPUT = Path.of("results", "live_comparison.csv");
 

@@ -7,13 +7,14 @@ import ai.models.Side;
 
 import java.util.List;
 
-/** Straightforward Minimax used as the baseline for comparison. */
+// Straightforward Minimax used as the baseline for comparison.
 public final class Minimax {
     public DecisionResult chooseAction(GameState state, int depth) {
         if (depth < 1) throw new IllegalArgumentException("Depth must be at least 1.");
 
         long start = System.nanoTime();
         SearchMetrics metrics = new SearchMetrics();
+        SearchPaths paths = new SearchPaths(state.board());
         List<GameAction> actions = GameRules.legalActions(state);
 
         if (actions.isEmpty()) {
@@ -33,8 +34,8 @@ public final class Minimax {
         double bestScore = maximizing ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
 
         for (GameAction action : actions) {
-            GameState child = GameRules.applyForSearch(state, action).state();
-            double score = search(child, depth - 1, metrics);
+            GameState child = GameRules.searchChild(state, action, paths);
+            double score = search(child, depth - 1, metrics, paths);
 
             if (maximizing && score > bestScore) {
                 bestScore = score;
@@ -56,9 +57,10 @@ public final class Minimax {
         );
     }
 
-    private double search(GameState state, int depth, SearchMetrics metrics) {
+    private double search(GameState state, int depth, SearchMetrics metrics, SearchPaths paths) {
         metrics.visitNode();
 
+        // Stop at the depth limit or the end of the match.
         if (depth == 0 || state.isTerminal()) {
             return Evaluator.evaluate(state);
         }
@@ -66,19 +68,20 @@ public final class Minimax {
         List<GameAction> actions = GameRules.legalActions(state);
         if (actions.isEmpty()) return Evaluator.evaluate(state);
 
+        // The boss maximizes; the human minimizes the same score.
         if (state.turn() == Side.AI) {
             double best = Double.NEGATIVE_INFINITY;
             for (GameAction action : actions) {
-                GameState child = GameRules.applyForSearch(state, action).state();
-                best = Math.max(best, search(child, depth - 1, metrics));
+                GameState child = GameRules.searchChild(state, action, paths);
+                best = Math.max(best, search(child, depth - 1, metrics, paths));
             }
             return best;
         }
 
         double best = Double.POSITIVE_INFINITY;
         for (GameAction action : actions) {
-            GameState child = GameRules.applyForSearch(state, action).state();
-            best = Math.min(best, search(child, depth - 1, metrics));
+            GameState child = GameRules.searchChild(state, action, paths);
+            best = Math.min(best, search(child, depth - 1, metrics, paths));
         }
         return best;
     }

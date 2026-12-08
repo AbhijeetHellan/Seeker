@@ -24,6 +24,7 @@ public final class SelfTest {
     public static void main(String[] args) {
         testAStarManhattan();
         testRandomArenaReachable();
+        testArenaSpacing();
         testRandomDamageRanges();
         testPowerStrikeAfterFiveAttacks();
         testDifficultyAndLock();
@@ -34,9 +35,11 @@ public final class SelfTest {
         testNoHiddenState();
         testAggressiveBossChasesWhenHealthyOrWounded();
         testBossStaysToFightAtCloseRange();
+        testBossRetreatAndReturn();
         testBossFollowsAStarAroundObstacles();
         testApiReset();
         testMinimaxAlphaBetaConsistency();
+        testSearchAgreementAcrossDifficulties();
         System.out.println("All Seeker self-tests passed.");
     }
 
@@ -58,6 +61,33 @@ public final class SelfTest {
                 state.ai().position()
         );
         require(path.found(), "Generated arena must keep human and AI connected.");
+    }
+
+    private static void testArenaSpacing() {
+        for (long seed = 1; seed <= 200; seed++) {
+            GameState state = GameState.newRandomArena(seed);
+            Board board = state.board();
+            int rocks = 0;
+            for (int r = 0; r < board.rows(); r++) {
+                for (int c = 0; c < board.cols(); c++) {
+                    Position pos = new Position(r, c);
+                    if (board.isBlocked(pos)) {
+                        rocks++;
+                        if (r + 1 < board.rows()) {
+                            require(!board.isBlocked(new Position(r + 1, c)), "Rocks must not touch vertically.");
+                        }
+                        if (c + 1 < board.cols()) {
+                            require(!board.isBlocked(new Position(r, c + 1)), "Rocks must not touch horizontally.");
+                        }
+                    } else {
+                        require(board.neighbors(pos).size() >= 2, "Open tiles should have at least two exits.");
+                        require(AStar.findPath(board, state.human().position(), pos).found(),
+                                "Every open tile should be reachable.");
+                    }
+                }
+            }
+            require(rocks >= 25 && rocks <= 29, "Arena should retain about 20 percent obstacles.");
+        }
     }
 
     private static void testRandomDamageRanges() {
@@ -174,7 +204,7 @@ public final class SelfTest {
         require(after.turn() == Side.AI, "Manual movement should consume the human turn.");
     }
 
-    /** Holding consumes a turn but never resets the arena or difficulty. */
+    // Holding consumes a turn but never resets the arena or difficulty.
     private static void testHoldDoesNotReset() {
         GameApi api = new DefaultGameApi(2026L);
         api.setDifficulty(Difficulty.HARD);
@@ -214,7 +244,7 @@ public final class SelfTest {
             require(GameRules.isLegal(starting, ActionType.APPROACH),
                     "Boss must be able to approach.");
             require(!GameRules.isLegal(starting, ActionType.RETREAT),
-                    "Boss must never flee, even at very low health.");
+                    "Boss cannot retreat when already outside attack range.");
             require(!GameRules.isLegal(starting, ActionType.HOLD),
                     "Boss must not idle while the human is out of range.");
 
@@ -238,11 +268,35 @@ public final class SelfTest {
         require(GameRules.isLegal(starting, ActionType.DEFEND),
                 "Boss should retain an option to guard in close combat.");
         require(!GameRules.isLegal(starting, ActionType.RETREAT),
-                "Boss should not retreat while in melee range.");
+                "A healthy boss should not retreat without a threat.");
         DecisionResult mm = new Minimax().chooseAction(starting, 4);
         DecisionResult ab = new AlphaBeta().chooseAction(starting, 4);
         require(mm.action().type() == ab.action().type(),
                 "Both algorithms must agree on boss combat decisions.");
+    }
+
+    private static void testBossRetreatAndReturn() {
+        Board board = Board.empty(8, 8);
+        UnitState human = unit("Human", Side.HUMAN, new Position(4, 4));
+        UnitState boss = new UnitState("Boss", Side.AI, new Position(4, 5), 8, 100, false);
+        for (Difficulty level : Difficulty.values()) {
+            GameState state = new GameState(board, human, boss, Side.AI, 10, 1L, 5, level);
+            require(GameRules.isLegal(state, ActionType.RETREAT), "Threatened boss can retreat.");
+            DecisionResult mm = new Minimax().chooseAction(state, level.searchDepth());
+            DecisionResult ab = new AlphaBeta().chooseAction(state, level.searchDepth());
+            require(mm.action().type() == ActionType.RETREAT && ab.action().type() == ActionType.RETREAT,
+                    "A wounded boss should avoid a lethal immediate strike.");
+            require(mm.score() == ab.score(), "Both algorithms must agree on the retreat score.");
+            GameState retreated = GameRules.applyForSearch(state, ab.action()).state();
+            require(retreated.ai().position().manhattanDistance(human.position()) == 2,
+                    "Boss should retreat by one tile.");
+            GameState next = GameRules.applyForSearch(retreated, GameAction.hold()).state();
+            require(GameRules.legalActions(next).getFirst().type() == ActionType.APPROACH,
+                    "Boss must resume the chase.");
+            GameState back = GameRules.applyForSearch(next, GameAction.approach()).state();
+            GameState nextCombat = GameRules.applyForSearch(back, GameAction.hold()).state();
+            require(!GameRules.isLegal(nextCombat, ActionType.RETREAT), "Cooldown prevents repeated retreats.");
+        }
     }
 
     private static void testBossFollowsAStarAroundObstacles() {
@@ -293,6 +347,24 @@ public final class SelfTest {
                 "Search scores should match.");
         require(alphaBeta.nodesVisited() <= minimax.nodesVisited(),
                 "Alpha-Beta should not visit more nodes than Minimax.");
+    }
+
+    private static void testSearchAgreementAcrossDifficulties() {
+        Board board = Board.empty(8, 8);
+        UnitState human = unit("H", Side.HUMAN, new Position(3, 3));
+        for (Difficulty level : Difficulty.values()) {
+            for (int hp : new int[] {100, 40, 15}) {
+                for (int distance : new int[] {1, 2, 4}) {
+                    UnitState boss = new UnitState("B", Side.AI, new Position(3, 3 + distance), hp, 100, false);
+                    GameState state = new GameState(board, human, boss, Side.AI, 12, 5L, 5, level);
+                    DecisionResult mm = new Minimax().chooseAction(state, level.searchDepth());
+                    DecisionResult ab = new AlphaBeta().chooseAction(state, level.searchDepth());
+                    require(mm.action().equals(ab.action()), "Both searches must select the same action.");
+                    require(mm.score() == ab.score(), "Both searches must return the same score.");
+                    require(ab.nodesVisited() <= mm.nodesVisited(), "Pruning must not increase nodes.");
+                }
+            }
+        }
     }
 
     private static UnitState unit(String name, Side side, Position position) {

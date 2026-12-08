@@ -1,6 +1,6 @@
 package ai.models;
 
-/** Immutable model for one combatant. */
+// Immutable model for one combatant.
 public record UnitState(
         String name,
         Side side,
@@ -27,6 +27,9 @@ public record UnitState(
     }
 
     public UnitState withDefending(boolean value) {
+        if (defending == value) {
+            return this;
+        }
         return new UnitState(name, side, position, health, maxHealth, value);
     }
 
